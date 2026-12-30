@@ -78,6 +78,21 @@ E:/mod/AiControl/
 - 安装：将 jar 放入 Fabric 1.21.11 客户端的 `mods/` 目录；客户端启动即自动待命并监听 `127.0.0.1:25591`
 - 外部程序先 `POST /pair` 取会话级令牌，再 `GET /stream?token=` 升级 WebSocket 后即可控制
 
+## 自主大模型 Agent（推荐用法）
+
+`tools/autonomous_agent.py` 是自主闭环大脑，零第三方依赖（Python 3.10+ 标准库）：**观察 → 决策 → 执行 → 再观察**，不用手动一步步下命令。
+
+1. 复制 `agent/config.example.json` 为 `agent/config.json`，填你自己的大模型 API：
+   - `protocol`: `openai_compat`（OpenAI / DeepSeek / Qwen / Kimi / OpenRouter / Ollama / 硅基流动等）或 `anthropic`（Claude Messages API），也可先填 `mock` 跑通闭环
+   - `base_url`、`model`、`api_key`（也可留空，改用环境变量 `AICONTROL_API_KEY`，密钥不落盘）
+   - `observe_ms`：每轮决策间隔；`max_rounds`：0 表示无限自主运行
+2. 把高层目标写进 `agent/goal.txt`，运行中改文件即时生效；不写则用 `config.json` 里的默认目标
+3. 运行：`python tools/autonomous_agent.py`
+4. 急停：创建 `E:/mod/AiControl/build/stop.flag` 或按 Ctrl+C，会发 `emergency_stop` 立即释放会话
+5. 决策记录写在 `agent/history.jsonl`（不含密钥）；手动调试仍可用 `tools/ControlConsole.java` + `build/commands.txt`
+
+**分层摘要**：20 Hz 全量快照留在本地环形缓冲，每轮只把紧凑摘要（玩家状态、服务器信息、周围关键方块、控件树与坐标、最近事件与回执）发给大模型；模型输出的 `frame + duration_ms` 在本地展开成 50 ms 连续帧，因此一次决策就能连贯走、转、跳跃，而不需要每帧调 API。
+
 ## GitHub 与开源
 
 - GitHub 账号：`WLYCF-MC`

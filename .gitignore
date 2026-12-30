@@ -27,3 +27,8 @@ desktop.ini
 *.log
 *.tmp
 *.bak
+
+# Local agent credentials and runtime state
+agent/config.json
+agent/history.jsonl
+build/stop.flag

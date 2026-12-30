@@ -1,0 +1,15 @@
+{
+  "_hint": "复制本文件为 config.json 后填写你自己的大模型 API；api_key 也可留空并改用环境变量 AICONTROL_API_KEY",
+  "_protocols": "openai_compat：OpenAI / DeepSeek / Qwen / Kimi / OpenRouter / Ollama / 硅基流动等；anthropic：Claude Messages API；mock：不调 API，用内置启发式跑通闭环",
+  "protocol": "openai_compat",
+  "base_url": "https://api.openai.com/v1",
+  "api_key": "",
+  "model": "gpt-4o-mini",
+  "temperature": 0.3,
+  "max_tokens": 1024,
+  "timeout_sec": 60,
+  "observe_ms": 800,
+  "max_rounds": 0,
+  "port": 25591,
+  "goal": "自由探索当前游戏世界与界面，自行决定下一步行动"
+}
