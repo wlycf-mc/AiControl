@@ -63,6 +63,7 @@ public final class AiControl implements ClientModInitializer {
             if (frame != null) {
                 InputController.applyFrame(frame, client);
             }
+            InputController.tickMining(client, state.isActive());
             bridge.broadcast(StateCollector.snapshot(state));
             for (JsonObject event : state.drainEvents()) {
                 bridge.broadcast(event);

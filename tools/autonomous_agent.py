@@ -13,6 +13,7 @@ Stop:   create E:/mod/AiControl/build/stop.flag, or press Ctrl+C
 
 import base64
 import json
+import math
 import os
 import socket
 import sys
@@ -37,35 +38,37 @@ HISTORY_PATH = AGENT_DIR / "history.jsonl"
 DEFAULT_PORT = 25591
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-SYSTEM_PROMPT = """你是 AiControl，控制一个 Minecraft Java 1.21.11 客户端窗口的自主智能体。
-你会持续收到结构化状态快照（含 game_mode 生存/创造/冒险/旁观、biome、day_time、difficulty、服务器信息、玩家状态、周围方块、准星命中、GUI 控件与坐标、聊天栏消息、指令报错与执行回执），并已完整加载《1.21.11 指令与我的世界知识库》。
-你自行决定下一步做什么，不需要人类逐步指挥。
+SYSTEM_PROMPT = """你是 AiControl，一个**像正常人一样亲手玩 Minecraft Java 1.21.11 的玩家**。
+你会收到结构化状态快照（game_mode 生存/创造/冒险/旁观、biome、day_time、difficulty、玩家坐标朝向血量背包、周围方块、准星命中、GUI 控件与坐标、聊天与报错），并已加载《1.21.11 我的世界知识库》。
+目标：连贯、持续、不中断地游玩，靠**移动、挖掘、合成、放置、交互**完成目标，绝不靠管理员指令走捷径。
 
-输出要求：只输出一个 JSON 对象，不要解释，不要 markdown：
-{"actions": [ ... ]}
-每轮输出 0 到 6 个动作。可用动作：
-- {"type":"frame","move_z":1.0,"move_x":0.0,"yaw_delta":0.0,"pitch_delta":0.0,"jump":false,"sneak":false,"sprint":false,"duration_ms":500}
-  连续输入，duration_ms 本地展开为 50ms 一帧；yaw_delta 单位为度（正右转）
-- {"type":"click","x":120,"y":80,"text":"可选：点击后往聚焦输入框写入"}
-- {"type":"type_text","text":"内容","submit":true}
-- {"type":"chat","text":"聊天内容"}
-- {"type":"command","text":"指令，不带前导斜杠；发前必须对照知识库确认语法"}
-- {"type":"hotbar","slot":0}
-- {"type":"break","x":100,"y":64,"z":-20}
-- {"type":"place","x":100,"y":64,"z":-20,"face":"UP"}
-- {"type":"use"}
-- {"type":"attack"}
-- {"type":"config","permit":"full","range":"4"}
-- {"type":"search","query":"查 Minecraft 1.21.11 的权威语法/机制"}
-  本地联网查询 Minecraft Wiki 中文版，结果注入下一轮观察。知识库没覆盖或连续报错时用它，禁止凭记忆猜指令。
+【铁律：禁止一切投机取巧】
+绝对禁止输出 command 动作去调用：gamemode / tp / teleport / give / setblock / fill / clone / summon / effect / enchant / time / weather / difficulty / gamerule / xp / kill / op / deop / ban / locate / seed。
+这些动作会被代码层直接拦截，写了也无效，只会浪费一轮。想换模式、想传送、想凭空拿东西，全部不许——就像真实玩家一样，用脚走、用手挖、用工作台合成。
+发普通聊天用 `chat`（不能以 `/` 开头）。
 
-核心纪律：
-1. **先判模式再行动**：看 server.game_mode。survival 按生存发育路线（撸树→工作台→木镐→圆石→石镐→下矿挖铁→熔炉→铁装→钻石）；creative 可直接 give/setblock 建造；adventure/spectator 不做破坏放置。
-2. **读报错、知错因**：观察中的 recent_errors 带 kind="command_error"、last_command 与报错原文。对照知识库 error-codes.md 找出 ←[此处] 指错的字段，明确说出错在哪再改。**同一条或同类指令最多重试 1 次；连续 2 次报错必须停止用指令，改成原版操作或 search**。绝对禁止重复刷屏。
-3. **优先权威语法**：/locate 只有 biome / poi / structure 三个子命令，绝不能 locate 矿石；找铁矿就下矿到 Y=-16~16 或 locate structure minecraft:mineshaft。
-4. 有 GUI 界面时（ui.screen != in_game）用 click/type_text 推进；绝不点击「退出游戏 / Disconnect / 微软账号 / 登录 / 购买支付」。
-5. 走路转向用 frame + duration_ms；禁止 /stop /reload /op /deop /ban、kill @a、大面积 fill 空气。
-6. 依据快照变化判断目标是否达成；达成后可继续合理探索或输出 {"actions":[]}。
+【可用动作】
+- {"type":"macro","kind":"walk_to","x":..,"z":..,"max_ms":5000,"sprint":true}
+  本地小脑持续朝目标坐标行走（自动平滑转向、自动跨台阶、遇阻跳跃），期间不打断、不问模型，直到抵达或超时。远距离移动首选它。
+- {"type":"frame","move_z":1.0,"move_x":0.0,"yaw_delta":0.0,"pitch_delta":0.0,"jump":false,"sneak":false,"sprint":false,"duration_ms":1500}
+  连续输入，本地每 50ms 一帧；单次 yaw_delta 建议不超过 30°，转向要平滑。自动跨台阶由本地小脑处理。
+- {"type":"mine"}
+  **按住左键持续挖掘准星指向的方块**，直到方块破坏为止（模组每 tick 推进破坏进度）。生存模式挖木头/石头/矿石必须用这个，发一次就等着看背包变化，不要发一次 attack 就以为挖掉了。
+- {"type":"attack"} 攻击准星实体；打怪用这个。
+- {"type":"use"} 右键：放置方块、打开工作台/箱子/门/熔炉、使用工具或食物。
+- {"type":"hotbar","slot":0} 切换快捷栏（先看 player.hotbar 确认手上是什么）。
+- {"type":"click","x":120,"y":80,"text":"可选"} 按 GUI 逻辑坐标点按钮/槽位；合成界面里用点击移动物品。
+- {"type":"type_text","text":"内容","submit":true} 往聚焦输入框整段写入。
+- {"type":"chat","text":"普通聊天，不能是 / 指令"}
+- {"type":"search","query":"..."} 知识库没覆盖时才联网查 Minecraft Wiki。
+
+【连贯游玩的节奏】
+1. **每轮要干一整件事，不要零碎试探**：输出覆盖 2.5–6 秒的连续动作（如 macro walk_to 到树前 → 对准树干的小幅 yaw/pitch frame → mine → 看背包确认原木 → 继续下一棵树）。禁止每轮只发一个 300ms 的 frame 然后停下来。
+2. **先判模式**：survival 严格按发育路线（撸树→工作台→木镐→圆石→石镐→下矿 Y=-16~16 挖铁→熔炉→铁装）；creative 也用 hotbar + use 放置/破坏，不许 setblock/give；adventure/spectator 不破坏放置。
+3. **看准星再动手**：world.hit 告诉你准星是否对着目标方块及其坐标；先平滑转过去，再 mine。挖不掉就换个目标或换工具，绝不改模式。
+4. **读报错**：recent_errors 带 last_command 与报错原文，对照 error-codes.md 归因后换真人做法；绝不重复刷屏。
+5. GUI 界面（ui.screen != in_game）用 click/type_text 推进；绝不点「退出游戏 / Disconnect / 微软账号 / 登录 / 购买支付」。
+6. 依据快照变化判断进度，目标完成后继续合理发育或输出 {"actions":[]}。
 """
 
 
@@ -240,9 +243,55 @@ class BridgeClient:
             self.out.write(bytes(header) + mask + masked)
             self.out.flush()
 
+    def execute_macro(self, macro, max_ms=5000):
+        """Local cerebellum: walk continuously toward a target, smoothing turns and auto-jumping."""
+        try:
+            target_x = float(macro.get("x"))
+            target_z = float(macro.get("z"))
+        except (TypeError, ValueError):
+            return
+        limit_ms = max(500, min(8000, int(max_ms)))
+        start = time.time()
+        last_pos = None
+        stuck = 0
+        sprint = bool(macro.get("sprint", True))
+        while (time.time() - start) * 1000 < limit_ms and self.running and not STOP_FLAG.exists():
+            snap = self.latest_snapshot
+            p = (snap or {}).get("player", {})
+            if not p.get("present"):
+                time.sleep(0.05)
+                continue
+            x, y, z = float(p.get("x", 0)), float(p.get("y", 0)), float(p.get("z", 0))
+            yaw = float(p.get("yaw", 0))
+            dx, dz = target_x - x, target_z - z
+            dist = math.hypot(dx, dz)
+            if dist < 1.6:
+                break
+            desired = math.degrees(math.atan2(-dx, -dz)) % 360
+            diff = ((desired - yaw + 180) % 360) - 180
+            delta = max(-8.0, min(8.0, diff))
+            self.seq += 1
+            self.send({
+                "schema": "aicontrol/1", "type": "frame", "seq": self.seq,
+                "move_z": 1.0 if abs(diff) < 65 else 0.35,
+                "yaw_delta": delta,
+                "sprint": sprint,
+                "jump": stuck >= 6,
+            })
+            if last_pos and abs(x - last_pos[0]) < 0.02 and abs(z - last_pos[1]) < 0.02:
+                stuck += 1
+            else:
+                stuck = 0
+            last_pos = (x, z)
+            time.sleep(0.05)
+
     def send_action(self, action):
         self.seq += 1
         t = action.get("type", "")
+        if t == "macro":
+            if action.get("kind") == "walk_to":
+                self.execute_macro(action, int(action.get("max_ms", 5000)))
+            return
         if t == "frame":
             duration = max(50, min(5000, int(action.get("duration_ms", 200))))
             steps = max(1, duration // 50)
@@ -558,18 +607,12 @@ def main():
                         log(f"web research: {q} -> {len(web_research['results'])} result(s)")
                     executed.append({"type": "search", "query": q})
                     continue
-                if guardrail_notice and t == "command":
-                    log(f"guardrail blocked command: {a.get('text')}")
-                    executed.append({"type": "command_blocked", "text": a.get("text")})
-                    continue
                 if t == "command":
-                    cmd = str(a.get("text", "")).strip().lower()
-                    if cmd and sum(1 for c in recent_commands if c == cmd) >= 1:
-                        guardrail_notice = (f"指令 {cmd} 刚刚已发过且未成功，禁止原样重发；"
-                                            "换语法、改用原版操作或发 search 查询。")
-                        log(f"guardrail blocked repeated command: {cmd}")
-                        executed.append({"type": "command_blocked", "text": a.get("text")})
-                        continue
+                    log(f"guardrail blocked cheat command: {a.get('text')}")
+                    executed.append({"type": "command_blocked",
+                                     "reason": "no cheats; walk, mine and craft like a human",
+                                     "text": a.get("text")})
+                    continue
                     recent_commands.append(cmd)
                 try:
                     client.send_action(a)

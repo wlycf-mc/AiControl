@@ -8,7 +8,7 @@
   "temperature": 0.3,
   "max_tokens": 1024,
   "timeout_sec": 60,
-  "observe_ms": 800,
+  "observe_ms": 1200,
   "max_rounds": 0,
   "port": 25591,
   "goal": "自由探索当前游戏世界与界面，自行决定下一步行动"

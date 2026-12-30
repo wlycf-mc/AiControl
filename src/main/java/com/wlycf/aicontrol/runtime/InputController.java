@@ -22,6 +22,8 @@ import net.minecraft.world.phys.BlockHitResult;
 public final class InputController {
     private static final java.util.concurrent.atomic.AtomicReference<String> LAST_COMMAND =
             new java.util.concurrent.atomic.AtomicReference<>("");
+    private static final java.util.concurrent.atomic.AtomicBoolean MINING =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private InputController() {
     }
@@ -29,6 +31,31 @@ public final class InputController {
     /** Last command sent by the bridge, paired with chat error events for self-correction. */
     public static String lastCommand() {
         return LAST_COMMAND.get();
+    }
+
+    public static void stopMining() {
+        MINING.set(false);
+    }
+
+    /** Called every client tick: holds left-click so survival mining actually progresses. */
+    public static void tickMining(Minecraft client, boolean sessionActive) {
+        if (!sessionActive) {
+            stopMining();
+            return;
+        }
+        if (!MINING.get() || client.screen != null || client.player == null || client.gameMode == null) {
+            return;
+        }
+        if (!client.gameMode.isDestroying()) {
+            MINING.set(false);
+            return;
+        }
+        if (client.hitResult instanceof BlockHitResult hit) {
+            client.gameMode.continueDestroyBlock(hit.getBlockPos(), hit.getDirection());
+        } else {
+            client.gameMode.stopDestroyBlock();
+            MINING.set(false);
+        }
     }
 
     /** Called from ClientTickEvents.START_CLIENT_TICK before the player ticks. */
@@ -40,6 +67,7 @@ public final class InputController {
         // GUI/editor focus takes priority: silence movement and view input while a screen is open.
         if (client.screen != null) {
             player.input.keyPresses = Input.EMPTY;
+            MINING.set(false);
             return;
         }
 
@@ -111,12 +139,20 @@ public final class InputController {
                     client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
                     return AiProtocol.ok();
                 case "attack":
+                case "mine":
                     return attack(msg, client);
+                case "stop_mining":
+                    stopMining();
+                    if (client.gameMode != null) {
+                        client.gameMode.stopDestroyBlock();
+                    }
+                    return AiProtocol.ok();
                 case "click":
                     return click(msg, client);
                 case "type_text":
                     return typeText(msg, client);
                 case "emergency_stop":
+                    stopMining();
                     return AiProtocol.ok();
                 default:
                     return AiProtocol.fail("E_UNKNOWN_ACTION", "unknown action: " + action);
@@ -226,8 +262,11 @@ public final class InputController {
             return AiProtocol.ok();
         }
         if (client.hitResult instanceof BlockHitResult hit) {
-            client.gameMode.startDestroyBlock(hit.getBlockPos(), hit.getDirection());
-            return AiProtocol.ok();
+            if (client.gameMode.startDestroyBlock(hit.getBlockPos(), hit.getDirection())) {
+                MINING.set(true);
+                return AiProtocol.ok();
+            }
+            return AiProtocol.fail("E_BRIDGE_REJECTED", "cannot destroy block in this game mode");
         }
         return AiProtocol.fail("E_NO_TARGET", "no entity or block under crosshair");
     }
