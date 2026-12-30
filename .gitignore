@@ -35,3 +35,9 @@ agent/live-status.json
 build/stop.flag
 __pycache__/
 *.pyc
+
+# 私有开发内容：不对外公开（本地保留，不进仓库）
+logs/
+design/
+docs/
+RELEASE_NOTES.md
