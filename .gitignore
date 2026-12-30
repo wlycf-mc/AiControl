@@ -31,4 +31,7 @@ desktop.ini
 # Local agent credentials and runtime state
 agent/config.json
 agent/history.jsonl
+agent/live-status.json
 build/stop.flag
+__pycache__/
+*.pyc
