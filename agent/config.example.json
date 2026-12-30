@@ -1,10 +1,10 @@
 {
-  "_hint": "已按 Agnes AI 预填；把你的 sk- 开头 API Key 填入 api_key，或设置环境变量 AICONTROL_API_KEY，然后运行 python tools/autonomous_agent.py",
+  "_hint": "已按 Agnes AI 中国站预填；把 sk- 开头 API Key 填入 api_key，或设置环境变量 AGNES_API_KEY / AICONTROL_API_KEY，然后运行 python tools/autonomous_agent.py",
   "_protocols": "openai_compat：OpenAI / DeepSeek / Qwen / Kimi / OpenRouter / Ollama / 硅基流动等；anthropic：Claude Messages API；mock：不调 API，用内置启发式跑通闭环",
   "protocol": "openai_compat",
-  "base_url": "https://apihub.agnes-ai.com/v1",
+  "base_url": "https://api.agnes-ai.cn/v1",
   "api_key": "",
-  "model": "agnes-2.5-flash",
+  "model": "agnes-3.0-flash",
   "temperature": 0.3,
   "max_tokens": 1024,
   "timeout_sec": 60,

@@ -331,7 +331,8 @@ class LLMClient:
         self.cfg = cfg
         self.provider = cfg.get("protocol", "openai_compat").lower()
         self.base_url = cfg.get("base_url", "").rstrip("/")
-        self.api_key = cfg.get("api_key") or os.environ.get("AICONTROL_API_KEY", "")
+        self.api_key = (cfg.get("api_key") or os.environ.get("AICONTROL_API_KEY")
+                        or os.environ.get("AGNES_API_KEY") or "")
         self.model = cfg.get("model", "")
         self.timeout = int(cfg.get("timeout_sec", 60))
         self.mock = self.provider == "mock"

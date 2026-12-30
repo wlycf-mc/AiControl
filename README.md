@@ -84,7 +84,7 @@ E:/mod/AiControl/
 
 1. 复制 `agent/config.example.json` 为 `agent/config.json`，填你自己的大模型 API：
    - `protocol`: `openai_compat`（OpenAI / DeepSeek / Qwen / Kimi / Agnes / OpenRouter / Ollama / 硅基流动等）或 `anthropic`（Claude Messages API），也可先填 `mock` 跑通闭环
-   - **已按 Agnes AI 预填**：`base_url=https://apihub.agnes-ai.com/v1`，`model=agnes-2.5-flash`；只需填 `api_key`（`sk-` 开头）或设环境变量 `AICONTROL_API_KEY`，密钥不落盘
+   - **已按 Agnes AI 中国站预填**：`base_url=https://api.agnes-ai.cn/v1`，`model=agnes-3.0-flash`；只需填 `api_key`（`sk-` 开头）或设环境变量 `AGNES_API_KEY` / `AICONTROL_API_KEY`，密钥不落盘
    - `observe_ms`：每轮决策间隔；`max_rounds`：0 表示无限自主运行
 2. 把高层目标写进 `agent/goal.txt`，运行中改文件即时生效；不写则用 `config.json` 里的默认目标
 3. 运行：`python tools/autonomous_agent.py`
