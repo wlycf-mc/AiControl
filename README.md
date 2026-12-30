@@ -50,26 +50,31 @@ Minecraft 客户端窗口（角色、世界、主菜单、服务器列表、背�
 | 实例 | 只准单实例运行 |
 | 日志与调试 | 动作审计日志（外部可配开关与路径）+ 状态流短时缓冲 + 实时调试面板（均在外部）；不做会话回放 |
 
-完整决策见 [design/设计规格.md](design/设计规格.md)，开发与验收路线见 [docs/开发流程.md](docs/开发流程.md)，外部对接见 [docs/协议说明.md](docs/协议说明.md)，每日进展见 [logs/](logs/)。
+### 仓库里有什么
+
+本仓库只公开**模组本体源码**、**构建脚本**、**外部控制程序**与**我的世界知识库**，以及本文件。
+内部设计决策、开发流程、协议细节与工作日志属于私有开发内容，不在公开仓库中；协议细节请直接看 `tools/` 与 `src/main/java/com/wlycf/aicontrol/protocol/` 的实现。
 
 ## 目录结构
 
 ```
-E:/mod/AiControl/
-├── README.md               项目主页
+AiControl/
+├── README.md               项目主页（本文件）
+├── LICENSE                 MIT
 ├── build.gradle / gradle.properties / settings.gradle / gradlew*
+├── gradle/wrapper/         Gradle wrapper
 ├── src/main/java/com/wlycf/aicontrol/
 │   ├── AiControl.java       Fabric 客户端入口与事件注册
 │   ├── bridge/              本地 HTTP + WebSocket 桥（零额外依赖）
 │   ├── protocol/            协议常量与 JSON 辅助
 │   ├── runtime/             状态、输入注入、动作执行、全量快照、禁区
 │   └── util/                单实例锁
-├── src/main/resources/fabric.mod.json
-├── design/设计规格.md       62 问完整设计决策与协议规格
-├── docs/开发流程.md         阶段划分、里程碑与每日记录约定
-├── docs/协议说明.md         外部控制程序对接文档（aicontrol/1）
-├── tools/BridgeHarness.java 本地桥协议冒烟测试
-└── logs/YYYY-MM-DD.md      每日工作日志（做了什么、遇到什么问题、下一步）
+├── src/main/resources/       fabric.mod.json 与模组图标 assets/aicontrol/icon.png
+├── tools/                    外部程序：自主 Agent、Web 控制台、图标脚本、协议测试
+├── web/index.html            现代化 Web 控制台前端
+├── knowledge/                我的世界知识库（指令语法、报错对照、发育路线等）
+├── agent/                    配置模板与目标模板（config.json 含密钥，已忽略）
+└── assets/icon.png           项目图标
 ```
 
 ## 构建与运行
@@ -90,22 +95,22 @@ E:/mod/AiControl/
    - `observe_ms`：每轮决策间隔；`max_rounds`：0 表示无限自主运行
 2. 把高层目标写进 `agent/goal.txt`，运行中改文件即时生效；不写则用 `config.json` 里的默认目标
 3. 运行：`python tools/autonomous_agent.py`
-4. 急停：创建 `E:/mod/AiControl/build/stop.flag` 或按 Ctrl+C，会发 `emergency_stop` 立即释放会话
+4. 急停：在项目 `build/` 目录下创建 `stop.flag`，或按 Ctrl+C，会发 `emergency_stop` 立即释放会话
 5. 决策记录写在 `agent/history.jsonl`（不含密钥）；手动调试仍可用 `tools/ControlConsole.java` + `build/commands.txt`
 
 **分层摘要**：20 Hz 全量快照留在本地环形缓冲，每轮只把紧凑摘要（玩家状态、服务器信息、周围关键方块、控件树与坐标、最近事件与回执）发给大模型；模型输出的 `frame + duration_ms` 在本地展开成 50 ms 连续帧，因此一次决策就能连贯走、转、跳跃，而不需要每帧调 API。
 
 ## 发布与上传
 
-见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 与 [docs/发布清单.md](docs/发布清单.md)。`gradle build` 产出的 `build/libs/aicontrol-<版本>.jar` 供手动上传到与标签对应的 GitHub Release；**版本号只体现在 Git 标签与对应资产上**，介绍文案不写死版本，构建产物与个人密钥均不进入仓库。
+`gradle build` 产出的 `build/libs/aicontrol-<模组版本>.jar` 供手动上传到与 Minecraft 版本同名标签（如 `1.21.11`）的 GitHub Release；外部程序包 `AiControl-external-tools.zip` 同标签上传。**介绍文案不写死具体版本**，模组版本只体现在资产文件名与该标签的 Release 说明中，构建产物与个人密钥均不进入仓库。
 
 ## GitHub 与开源
 
-- GitHub 账号：`WLYCF-MC`
-- 计划开源仓库：`https://github.com/WLYCF-MC/AiControl`
-- 本地 git 身份：`ly w <3880391202@qq.com>`
-- 工作流程：本地开发与提交，推送由用户确认后手动执行，不自动 push
+- 仓库：`https://github.com/wlycf-mc/AiControl`（MIT）
+- 版本策略：**Git 标签按 Minecraft 版本命名**（如 `1.21.11`）；模组自身的版本号写在该标签对应的 Release 说明与资产文件名中；介绍文案不写死版本
+- 仓库内容：模组源码 + 构建脚本 + 外部程序 + 知识库 + README；私有开发文档、构建产物与个人密钥均不入库
+- 发布资产由维护者手动上传到 GitHub Release
 
 ## 当前状态
 
-Phase 0–1 完成并通过构建与 11 项协议冒烟测试；已实现模组侧的输入注入、动作执行、全量快照、GUI 操作与本地桥第一版。下一步在游戏内实测运行时行为，再按验收清单逐项校准。
+模组侧已实现输入注入、动作执行、全量快照、GUI 控件树操作与本地 HTTP + WebSocket 桥，并通过构建与 11 项协议冒烟测试；外部程序侧已具备自主大模型闭环（读报错、自愈、知识库、联网检索）与现代化 Web 控制台。
