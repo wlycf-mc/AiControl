@@ -20,7 +20,15 @@ import net.minecraft.world.phys.BlockHitResult;
 
 /** Applies frames and executes discrete actions strictly on the Minecraft client thread. */
 public final class InputController {
+    private static final java.util.concurrent.atomic.AtomicReference<String> LAST_COMMAND =
+            new java.util.concurrent.atomic.AtomicReference<>("");
+
     private InputController() {
+    }
+
+    /** Last command sent by the bridge, paired with chat error events for self-correction. */
+    public static String lastCommand() {
+        return LAST_COMMAND.get();
     }
 
     /** Called from ClientTickEvents.START_CLIENT_TICK before the player ticks. */
@@ -164,6 +172,7 @@ public final class InputController {
             return AiProtocol.fail("E_FORBIDDEN", "command rejected");
         }
         conn.sendCommand(cmd);
+        LAST_COMMAND.set("/" + cmd);
         return AiProtocol.ok();
     }
 

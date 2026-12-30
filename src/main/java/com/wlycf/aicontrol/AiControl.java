@@ -91,11 +91,32 @@ public final class AiControl implements ClientModInitializer {
         state.pushReceipt(receipt);
     }
 
+    private static final String[] ERROR_MARKERS = {
+            "错误的命令参数", "未知或不完整的命令", "未知命令", "没有权限", "没有找到对象",
+            "incorrect argument", "unknown or incomplete command", "unknown command",
+            "no permission", "syntax error", "expected"
+    };
+
     private static void pushChat(ControlState state, String kind, Component component) {
+        String text = component == null ? "" : component.getString();
         JsonObject event = AiProtocol.envelope("event");
         event.addProperty("event", "chat");
         event.addProperty("channel", kind);
-        event.addProperty("text", component == null ? "" : component.getString());
+        event.addProperty("text", text);
+        String lower = text.toLowerCase(java.util.Locale.ROOT);
+        boolean isError = "game".equals(kind);
+        if (isError) {
+            for (String marker : ERROR_MARKERS) {
+                if (lower.contains(marker)) {
+                    event.addProperty("kind", "command_error");
+                    event.addProperty("last_command", InputController.lastCommand());
+                    break;
+                }
+            }
+        }
+        if (!event.has("kind")) {
+            event.addProperty("kind", "chat");
+        }
         state.pushEvent(event);
     }
 

@@ -37,33 +37,45 @@ HISTORY_PATH = AGENT_DIR / "history.jsonl"
 DEFAULT_PORT = 25591
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-SYSTEM_PROMPT = """你是 AiControl，控制一个 Minecraft 1.21.11 客户端窗口的自主智能体。
-你会持续收到游戏的结构化状态快照（服务器信息、玩家状态、周围方块、附近实体、准星命中、当前界面与全部控件坐标、最近聊天与执行回执）。
+SYSTEM_PROMPT = """你是 AiControl，控制一个 Minecraft Java 1.21.11 客户端窗口的自主智能体。
+你会持续收到结构化状态快照（含 game_mode 生存/创造/冒险/旁观、biome、day_time、difficulty、服务器信息、玩家状态、周围方块、准星命中、GUI 控件与坐标、聊天栏消息、指令报错与执行回执），并已完整加载《1.21.11 指令与我的世界知识库》。
 你自行决定下一步做什么，不需要人类逐步指挥。
 
 输出要求：只输出一个 JSON 对象，不要解释，不要 markdown：
 {"actions": [ ... ]}
-每轮输出 1 到 6 个动作。可用动作：
+每轮输出 0 到 6 个动作。可用动作：
 - {"type":"frame","move_z":1.0,"move_x":0.0,"yaw_delta":0.0,"pitch_delta":0.0,"jump":false,"sneak":false,"sprint":false,"duration_ms":500}
-  连续输入，duration_ms 会在本地展开为 50ms 一帧；move_z>0 前进，<0 后退；yaw_delta 单位为度（正右转）
+  连续输入，duration_ms 本地展开为 50ms 一帧；yaw_delta 单位为度（正右转）
 - {"type":"click","x":120,"y":80,"text":"可选：点击后往聚焦输入框写入"}
 - {"type":"type_text","text":"内容","submit":true}
 - {"type":"chat","text":"聊天内容"}
-- {"type":"command","text":"指令，不带前导斜杠"}
+- {"type":"command","text":"指令，不带前导斜杠；发前必须对照知识库确认语法"}
 - {"type":"hotbar","slot":0}
 - {"type":"break","x":100,"y":64,"z":-20}
 - {"type":"place","x":100,"y":64,"z":-20,"face":"UP"}
 - {"type":"use"}
 - {"type":"attack"}
 - {"type":"config","permit":"full","range":"4"}
+- {"type":"search","query":"查 Minecraft 1.21.11 的权威语法/机制"}
+  本地联网查询 Minecraft Wiki 中文版，结果注入下一轮观察。知识库没覆盖或连续报错时用它，禁止凭记忆猜指令。
 
-规则：
-1. 若当前有 GUI 界面（ui.screen 不是 in_game），优先用 click/type_text 操作控件推进；关闭客户端、退出游戏、微软账号、登录、购买支付类按钮绝对不要点击。
-2. 走路/转向请用 frame + duration_ms，不要一次性发大量单帧。
-3. 若动作失败（receipt 里有 error），换一种方式再试；若坐标被 corrected，按修正后的范围继续。
-4. 聊天与指令不要包含 /stop /reload /op /deop /ban。
-5. 依据快照变化判断是否达成目标；目标达成后可继续探索或输出 {"actions":[]} 等待新指令。
+核心纪律：
+1. **先判模式再行动**：看 server.game_mode。survival 按生存发育路线（撸树→工作台→木镐→圆石→石镐→下矿挖铁→熔炉→铁装→钻石）；creative 可直接 give/setblock 建造；adventure/spectator 不做破坏放置。
+2. **读报错、知错因**：观察中的 recent_errors 带 kind="command_error"、last_command 与报错原文。对照知识库 error-codes.md 找出 ←[此处] 指错的字段，明确说出错在哪再改。**同一条或同类指令最多重试 1 次；连续 2 次报错必须停止用指令，改成原版操作或 search**。绝对禁止重复刷屏。
+3. **优先权威语法**：/locate 只有 biome / poi / structure 三个子命令，绝不能 locate 矿石；找铁矿就下矿到 Y=-16~16 或 locate structure minecraft:mineshaft。
+4. 有 GUI 界面时（ui.screen != in_game）用 click/type_text 推进；绝不点击「退出游戏 / Disconnect / 微软账号 / 登录 / 购买支付」。
+5. 走路转向用 frame + duration_ms；禁止 /stop /reload /op /deop /ban、kill @a、大面积 fill 空气。
+6. 依据快照变化判断目标是否达成；达成后可继续合理探索或输出 {"actions":[]}。
 """
+
+
+def load_knowledge():
+    """Load the full 1.21.11 Minecraft knowledge base into the system prompt."""
+    kb_dir = ROOT / "knowledge"
+    parts = []
+    for path in sorted(kb_dir.glob("*.md")):
+        parts.append(f"\n\n===== 知识库：{path.name} =====\n" + path.read_text(encoding="utf-8"))
+    return "".join(parts)
 
 def mock_decide(observation):
     """Deterministic heuristic used when protocol=mock to verify the full loop."""
@@ -269,7 +281,7 @@ class BridgeClient:
             pass
 
 
-def summarize(snap, events, receipts, goal, last_actions):
+def summarize(snap, events, receipts, goal, last_actions, web_research=None, guardrail_notice=None):
     """Layered summarization: compact view for the LLM, raw 20Hz stream stays local."""
     if not snap:
         return "waiting for first snapshot"
@@ -277,7 +289,8 @@ def summarize(snap, events, receipts, goal, last_actions):
     out = {"goal": goal, "snapshot_seq": snap.get("seq")}
     srv = snap.get("server", {})
     out["server"] = {k: srv.get(k) for k in
-                     ("singleplayer", "name", "ip", "motd", "players_online", "ping", "dimension")
+                     ("singleplayer", "name", "ip", "motd", "players_online", "ping",
+                      "dimension", "game_mode", "biome", "day_time", "difficulty", "hardcore")
                      if srv.get(k) is not None}
     p = snap.get("player", {})
     if p.get("present"):
@@ -321,14 +334,47 @@ def summarize(snap, events, receipts, goal, last_actions):
         }
 
     out["recent_events"] = list(events)[-6:]
+    out["recent_errors"] = [e for e in events
+                            if e.get("kind") == "command_error"][-6:]
     out["recent_receipts"] = [r.get("result") for r in list(receipts)[-6:]]
     out["last_actions"] = last_actions[-6:]
+    if web_research:
+        out["web_research"] = web_research
+    if guardrail_notice:
+        out["guardrail_notice"] = guardrail_notice
     return json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+
+
+def web_search(query, limit=3):
+    """Query the authoritative Chinese Minecraft Wiki API when knowledge is insufficient."""
+    import html
+    import re
+    import urllib.parse
+    q = urllib.parse.quote(query.strip())
+    urls = [f"https://zh.minecraft.wiki/api.php?action=query&list=search"
+            f"&srsearch={q}&format=json&srlimit={limit}",
+            f"https://minecraft.wiki/api.php?action=query&list=search"
+            f"&srsearch={q}&format=json&srlimit={limit}"]
+    last_err = None
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "AiControl/0.1"})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            results = []
+            for item in data.get("query", {}).get("search", []):
+                snippet = html.unescape(re.sub(r"<[^>]+>", "", item.get("snippet", "")))
+                results.append({"title": item.get("title"), "snippet": snippet})
+            return results
+        except Exception as e:
+            last_err = e
+    return [{"error": f"{type(last_err).__name__}: {last_err}"}]
 
 
 class LLMClient:
     def __init__(self, cfg):
         self.cfg = cfg
+        self.system_prompt = SYSTEM_PROMPT + load_knowledge()
         self.provider = cfg.get("protocol", "openai_compat").lower()
         self.base_url = cfg.get("base_url", "").rstrip("/")
         self.api_key = (cfg.get("api_key") or os.environ.get("AICONTROL_API_KEY")
@@ -349,7 +395,7 @@ class LLMClient:
                 "model": self.model,
                 "max_tokens": int(self.cfg.get("max_tokens", 1024)),
                 "temperature": float(self.cfg.get("temperature", 0.3)),
-                "system": SYSTEM_PROMPT,
+                "system": self.system_prompt,
                 "messages": [{"role": "user", "content": observation}],
             }
             headers = {
@@ -366,7 +412,7 @@ class LLMClient:
                 "temperature": float(self.cfg.get("temperature", 0.3)),
                 "max_tokens": int(self.cfg.get("max_tokens", 1024)),
                 "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": self.system_prompt},
                     {"role": "user", "content": observation},
                 ],
             }
@@ -432,7 +478,29 @@ def main():
     interval = float(cfg.get("observe_ms", 800)) / 1000.0
     max_rounds = int(cfg.get("max_rounds", 0))
     last_actions = []
+    recent_commands = deque(maxlen=12)
+    recent_errors = deque(maxlen=6)
+    seen_error_ts = set()
+    error_streak = 0
+    web_research = None
+    guardrail_notice = None
     round_no = 0
+    LIVE_STATUS = AGENT_DIR / "live-status.json"
+
+    def write_status(actions=None):
+        snap = client.latest_snapshot or {}
+        srv = snap.get("server", {})
+        status = {
+            "ts": now_ms(), "round": round_no, "goal": goal,
+            "running": client.running, "provider": llm.provider, "model": llm.model,
+            "game_mode": srv.get("game_mode"), "biome": srv.get("biome"),
+            "dimension": srv.get("dimension"), "difficulty": srv.get("difficulty"),
+            "day_time": srv.get("day_time"), "snap_seq": snap.get("seq"),
+            "actions": actions or [],
+            "recent_errors": [e for e in client.events if e.get("kind") == "command_error"][-3:],
+            "web_research": web_research, "guardrail_notice": guardrail_notice,
+        }
+        LIVE_STATUS.write_text(json.dumps(status, ensure_ascii=False), encoding="utf-8")
 
     try:
         while client.running and (max_rounds <= 0 or round_no < max_rounds):
@@ -448,36 +516,78 @@ def main():
                         goal = new_goal
                         log(f"goal updated: {goal}")
 
+            # Collect newly arrived command errors by timestamp, never re-count old ones.
+            new_errors = [e for e in client.events
+                          if e.get("kind") == "command_error" and e.get("ts") not in seen_error_ts]
+            for e in new_errors:
+                seen_error_ts.add(e.get("ts"))
+                recent_errors.append(e)
+            error_streak = error_streak + 1 if new_errors else 0
+
             if client.latest_snapshot is None:
                 time.sleep(0.2)
                 continue
 
-            observation = summarize(client.latest_snapshot, client.events, client.receipts, goal, last_actions)
+            guardrail_notice = None
+            if error_streak >= 2 or len(new_errors) >= 2:
+                guardrail_notice = ("检测到连续指令报错，已熔断 command 动作。先读 recent_errors 的 last_command 与报错原文，"
+                                    "对照知识库定位 ←[此处] 错因；改用原版操作或先发 search 查权威语法，禁止重发同类指令。")
+                log("guardrail: command circuit breaker active")
+
+            observation = summarize(client.latest_snapshot, client.events, client.receipts,
+                                     goal, last_actions, web_research, guardrail_notice)
             round_no += 1
             try:
                 actions = llm.decide(observation)
             except Exception as e:
                 log(f"LLM error (round {round_no}): {type(e).__name__}: {e}")
+                write_status([])
                 time.sleep(2)
                 continue
 
             log(f"round {round_no}: {len(actions)} action(s)")
+            executed = []
             for a in actions:
                 if STOP_FLAG.exists():
                     break
+                t = a.get("type")
+                if t == "search":
+                    q = str(a.get("query", ""))[:200]
+                    if q:
+                        web_research = {"query": q, "results": web_search(q)}
+                        log(f"web research: {q} -> {len(web_research['results'])} result(s)")
+                    executed.append({"type": "search", "query": q})
+                    continue
+                if guardrail_notice and t == "command":
+                    log(f"guardrail blocked command: {a.get('text')}")
+                    executed.append({"type": "command_blocked", "text": a.get("text")})
+                    continue
+                if t == "command":
+                    cmd = str(a.get("text", "")).strip().lower()
+                    if cmd and sum(1 for c in recent_commands if c == cmd) >= 1:
+                        guardrail_notice = (f"指令 {cmd} 刚刚已发过且未成功，禁止原样重发；"
+                                            "换语法、改用原版操作或发 search 查询。")
+                        log(f"guardrail blocked repeated command: {cmd}")
+                        executed.append({"type": "command_blocked", "text": a.get("text")})
+                        continue
+                    recent_commands.append(cmd)
                 try:
                     client.send_action(a)
-                    last_actions.append(a.get("type"))
+                    last_actions.append(t)
+                    executed.append(a)
                 except Exception as e:
                     log(f"action error: {e}")
             with HISTORY_PATH.open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"ts": now_ms(), "round": round_no, "goal": goal,
-                                    "actions": actions, "snap_seq": client.latest_snapshot.get("seq")},
+                                    "actions": executed, "snap_seq": (client.latest_snapshot or {}).get("seq"),
+                                    "guardrail": guardrail_notice},
                                    ensure_ascii=False) + "\n")
+            write_status(executed)
             time.sleep(interval)
     except KeyboardInterrupt:
         log("interrupted")
     finally:
+        write_status([])
         client.emergency_stop()
         log("stopped, session released")
 

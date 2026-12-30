@@ -80,8 +80,22 @@ public final class StateCollector {
                 obj.addProperty("players_max", data.players.max());
             }
         }
+        if (client.gameMode != null) {
+            obj.addProperty("game_mode", client.gameMode.getPlayerMode().getName());
+        }
         if (client.level != null) {
             obj.addProperty("dimension", client.level.dimension().identifier().toString());
+            obj.addProperty("day_time", client.level.getDayTime());
+            obj.addProperty("difficulty", client.level.getLevelData().getDifficulty().name().toLowerCase(java.util.Locale.ROOT));
+            obj.addProperty("hardcore", client.level.getLevelData().isHardcore());
+            obj.addProperty("raining", client.level.getLevelData().isRaining());
+            LocalPlayer player = client.player;
+            if (player != null) {
+                BlockPos pos = new BlockPos((int) Math.floor(player.getX()),
+                        (int) Math.floor(player.getY()), (int) Math.floor(player.getZ()));
+                obj.addProperty("biome", client.level.getBiomeManager().getBiome(pos)
+                        .unwrapKey().map(k -> k.identifier().toString()).orElse("unknown"));
+            }
         }
         obj.addProperty("minecraft", AiProtocol.MC_VERSION);
         obj.addProperty("loader", FabricLoader.getInstance().getModContainer("fabricloader")

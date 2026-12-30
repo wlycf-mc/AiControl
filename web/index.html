@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AiControl · 自主智能体控制台</title>
+<style>
+:root{--bg:#0c111b;--panel:#141c2b;--panel2:#1a2436;--border:#263349;--text:#e6edf7;--muted:#8b9bb4;--accent:#38d9a9;--blue:#5aa9ff;--warn:#f5b942;--danger:#ff6b6b;--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.5}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 24px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10}
+.brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600;letter-spacing:.2px}
+.logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--blue));display:grid;place-items:center;color:#07121c;font-weight:800}
+.badge{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.badge.ok{background:rgba(56,217,169,.14);color:var(--accent);border-color:rgba(56,217,169,.35)}
+.badge.off{background:rgba(255,107,107,.14);color:var(--danger);border-color:rgba(255,107,107,.35)}
+.badge.info{background:rgba(90,169,255,.14);color:var(--blue);border-color:rgba(90,169,255,.35)}
+.badge.mode{background:rgba(245,185,66,.14);color:var(--warn);border-color:rgba(245,185,66,.35);font-size:13px;padding:5px 12px}
+.spacer{flex:1}
+button{cursor:pointer;border:1px solid var(--border);background:var(--panel2);color:var(--text);padding:8px 16px;border-radius:9px;font-size:13px;font-weight:600;transition:.15s}
+button:hover{border-color:var(--accent);transform:translateY(-1px)}
+button.primary{background:var(--accent);color:#07121c;border-color:var(--accent)}
+button.danger{background:rgba(255,107,107,.16);color:var(--danger);border-color:rgba(255,107,107,.4)}
+main{display:grid;grid-template-columns:330px minmax(320px,1fr) minmax(340px,1.1fr);gap:16px;padding:18px 22px;max-width:1720px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.card h2{margin:0 0 12px;font-size:14px;font-weight:600;color:var(--muted);letter-spacing:.6px;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.card h2::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+label{display:block;margin:10px 0 4px;font-size:12px;color:var(--muted)}
+input,textarea,select{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:13px;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+textarea{resize:vertical;min-height:74px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(38,51,73,.6);font-size:13px}
+.kv:last-child{border:0}
+.kv span:first-child{color:var(--muted)}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.bar{height:8px;background:var(--bg);border-radius:99px;overflow:hidden;margin:6px 0 10px;border:1px solid var(--border)}
+.bar>i{display:block;height:100%;border-radius:99px}
+.hp>i{background:linear-gradient(90deg,#ff6b6b,#ff9f9f)}
+.food>i{background:linear-gradient(90deg,#f5b942,#ffd98a)}
+.slots{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.slot{background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:5px 7px;font-size:11px;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot.sel{border-color:var(--accent);color:var(--text)}
+.timeline{max-height:330px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.item{background:var(--panel2);border:1px solid var(--border);border-radius:9px;padding:9px 11px;font-size:12px}
+.item.err{border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.09)}
+.item.search{border-color:rgba(90,169,255,.5);background:rgba(90,169,255,.08)}
+.item .head{display:flex;justify-content:space-between;color:var(--muted);margin-bottom:4px}
+.item .title{font-weight:600;color:var(--text)}
+.tag{display:inline-block;padding:2px 7px;border-radius:6px;background:rgba(56,217,169,.14);color:var(--accent);margin:2px 4px 2px 0;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.tag.blocked{background:rgba(255,107,107,.16);color:var(--danger)}
+.tag.search{background:rgba(90,169,255,.16);color:var(--blue)}
+.logbox{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;max-height:170px;overflow:auto;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted);white-space:pre-wrap}
+.notice{background:rgba(245,185,66,.12);border:1px solid rgba(245,185,66,.4);border-radius:9px;padding:9px 11px;color:var(--warn);font-size:12px;margin-bottom:10px}
+.files{display:flex;flex-wrap:wrap;gap:6px}
+.files span{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:3px 8px;color:var(--muted)}
+footer{max-width:1720px;margin:0 auto;padding:0 22px 26px}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--panel2);border:1px solid var(--accent);color:var(--text);padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:.2s;pointer-events:none}
+.toast.show{opacity:1}
+@media(max-width:1180px){main{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">A</span> AiControl <span style="font-size:12px;color:var(--muted);font-weight:400">自主智能体控制台</span></div>
+  <span id="bridgeBadge" class="badge off">桥未连接</span>
+  <span id="agentBadge" class="badge off">Agent 未运行</span>
+  <span id="modeBadge" class="badge mode">模式：--</span>
+  <div class="spacer"></div>
+  <button id="btnStart" class="primary">▶ 启动自主 Agent</button>
+  <button id="btnStop" class="danger">■ 急停</button>
+</header>
+
+<main>
+  <div>
+    <div class="card">
+      <h2>任务目标</h2>
+      <textarea id="goal" placeholder="例：进入单人世界，先造一间小木屋，再去挖铁矿石"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="btnGoal">保存目标（运行中即时生效）</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Agnes AI 配置</h2>
+      <label>协议</label>
+      <select id="cfgProtocol"><option value="openai_compat">OpenAI 兼容（Agnes 中国站）</option><option value="anthropic">Anthropic Messages</option><option value="mock">Mock（不调 API）</option></select>
+      <label>Base URL</label>
+      <input id="cfgBase" class="mono" placeholder="https://api.agnes-ai.cn/v1">
+      <label>模型</label>
+      <input id="cfgModel" class="mono" placeholder="agnes-3.0-flash">
+      <label>API Key <span id="keyHint" style="color:var(--accent)"></span></label>
+      <input id="cfgKey" type="password" class="mono" placeholder="sk-...（留空则保留已填密钥）">
+      <div class="grid2">
+        <div><label>决策间隔 ms</label><input id="cfgInterval" type="number" min="200" step="100"></div>
+        <div><label>最大轮数 (0=无限)</label><input id="cfgRounds" type="number" min="0"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button id="btnConfig">保存配置</button></div>
+    </div>
+    <div class="card">
+      <h2>知识库（已全量注入大脑）</h2>
+      <div id="kbFiles" class="files"></div>
+      <label style="margin-top:12px">手动查询 Minecraft Wiki</label>
+      <div class="row"><input id="searchQ" placeholder="例：locate command 1.21"><button id="btnSearch">搜索</button></div>
+      <div id="searchOut" style="margin-top:8px;font-size:12px;color:var(--muted)"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>游戏实时状态</h2>
+      <div id="guardrail"></div>
+      <div class="grid2">
+        <div class="kv"><span>世界 / 服务器</span><b id="stServer">--</b></div>
+        <div class="kv"><span>维度</span><b id="stDim">--</b></div>
+        <div class="kv"><span>生物群系</span><b id="stBiome">--</b></div>
+        <div class="kv"><span>难度</span><b id="stDiff">--</b></div>
+        <div class="kv"><span>游戏时间</span><b id="stTime">--</b></div>
+        <div class="kv"><span>快照序号</span><b id="stSeq">--</b></div>
+      </div>
+      <div class="kv"><span>坐标 / 朝向</span><b id="stPos" class="mono">--</b></div>
+      <label>生命值 <span id="stHpTxt" class="mono"></span></label>
+      <div class="bar hp"><i id="stHp" style="width:0%"></i></div>
+      <label>饥饿值 <span id="stFoodTxt" class="mono"></span></label>
+      <div class="bar food"><i id="stFood" style="width:0%"></i></div>
+      <div><span style="font-size:12px;color:var(--muted)">快捷栏</span><div id="stHotbar" class="slots"></div></div>
+    </div>
+    <div class="card">
+      <h2>当前界面与控件</h2>
+      <div class="kv"><span>界面</span><b id="stScreen">--</b></div>
+      <div class="kv"><span>控件数量</span><b id="stElem">--</b></div>
+      <div id="stElements" class="timeline" style="margin-top:8px;max-height:260px"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Agent 决策与报错流</h2>
+      <div id="timeline" class="timeline"></div>
+    </div>
+    <div class="card">
+      <h2>运行日志</h2>
+      <div id="logs" class="logbox"></div>
+    </div>
+  </div>
+</main>
+
+<footer></footer>
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cfgLoaded = false, lastRound = -1;
+
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
+async function post(url, data){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data||{})});return r.json()}
+
+function render(s){
+  const b=s.bridge||{}, live=s.live||{}, srv=live.server||{};
+  $('bridgeBadge').className='badge '+(b.ok?'ok':'off');
+  $('bridgeBadge').textContent=b.ok?(b.session_active?'桥在线 · 会话已接管':'桥在线 · 待命'):'桥未连接（请启动游戏）';
+  $('agentBadge').className='badge '+(s.agent_running?'ok':'off');
+  $('agentBadge').textContent=s.agent_running?'Agent 自主运行中':'Agent 未运行';
+  $('btnStart').disabled=!!s.agent_running;
+  $('btnStop').disabled=!s.agent_running;
+  const gm=live.game_mode||srv.game_mode||'--';
+  $('modeBadge').textContent='模式：'+gm+(gm==='creative'?' · 创造':gm==='survival'?' · 生存':'');
+
+  if(!cfgLoaded && s.config){
+    cfgLoaded=true;
+    $('cfgProtocol').value=s.config.protocol||'openai_compat';
+    $('cfgBase').value=s.config.base_url||'';
+    $('cfgModel').value=s.config.model||'';
+    $('cfgInterval').value=s.config.observe_ms||800;
+    $('cfgRounds').value=s.config.max_rounds||0;
+    $('keyHint').textContent=s.config.has_api_key?'· 已配置密钥':'· 未配置密钥';
+    if(!$('goal').value) $('goal').value=s.goal||'';
+  }
+  $('kbFiles').innerHTML=(s.knowledge_files||[]).map(f=>`<span>${esc(f)}</span>`).join('');
+
+  $('stServer').textContent=srv.name||(srv.singleplayer?'单人世界':'--');
+  $('stDim').textContent=srv.dimension||'--';
+  $('stBiome').textContent=srv.biome||'--';
+  $('stDiff').textContent=srv.difficulty||'--';
+  $('stTime').textContent=srv.day_time!=null?Math.floor(srv.day_time/1000)+'k':'--';
+  $('stSeq').textContent=live.snap_seq??'--';
+  const p=live.player||{};
+  $('stPos').textContent=p.pos?`(${p.pos.join(', ')}) yaw ${p.yaw??'?'}`:(p.present===false?'未进入世界':'--');
+  $('stHpTxt').textContent=p.health!=null?`${p.health} / ${p.max_health||20}`:'--';
+  $('stHp').style.width=(p.health!=null?Math.min(100,p.health/(p.max_health||20)*100):0)+'%';
+  $('stFoodTxt').textContent=p.food!=null?p.food:'--';
+  $('stFood').style.width=(p.food!=null?Math.min(100,p.food/20*100):0)+'%';
+  $('stHotbar').innerHTML=(p.hotbar||[]).map((it,i)=>`<div class="slot ${i==p.selected_slot?'sel':''}">${i}: ${esc(it)}</div>`).join('');
+
+  const ui=s.live.ui||{};
+  $('stScreen').textContent=ui.screen||'--'+(ui.title?' · '+ui.title:'');
+  $('stElem').textContent=ui.elements?ui.elements.length:'--';
+  $('stElements').innerHTML=(ui.elements||[]).slice(0,30).map(e=>
+    `<div class="item"><div class="head"><span>${esc(e.kind||'widget')} ${e.active?'':'（禁用）'}</span><span class="mono">(${e.x},${e.y})</span></div><div class="title">${esc(e.label||'(无标签)')}</div></div>`).join('');
+
+  $('guardrail').innerHTML=live.guardrail_notice?`<div class="notice">⚠ ${esc(live.guardrail_notice)}</div>`:'';
+
+  const errs=(live.recent_errors||[]);
+  let html=errs.slice().reverse().map(e=>`<div class="item err"><div class="head"><span>指令报错 · command_error</span><span>${new Date(e.ts||Date.now()).toLocaleTimeString()}</span></div><div class="title">${esc(e.last_command||'未知指令')}</div><div style="color:var(--danger);margin-top:4px">${esc(e.text)}</div></div>`).join('');
+  if(live.web_research){const wr=live.web_research;html+=`<div class="item search"><div class="head"><span>联网查询 · Minecraft Wiki</span></div><div class="title">${esc(wr.query)}</div>${(wr.results||[]).slice(0,2).map(r=>`<div style="margin-top:5px;color:var(--muted)"><b>${esc(r.title||r.error)}</b> ${esc(r.snippet||'')}</div>`).join('')}</div>`}
+  html+=(s.history||[]).slice(0,25).map(h=>{
+    const tags=(h.actions||[]).map(a=>`<span class="tag ${a.type==='command_blocked'?'blocked':a.type==='search'?'search':''}">${esc(a.type)}${a.text?' '+esc(String(a.text).slice(0,42)):a.query?' '+esc(a.query):''}</span>`).join('');
+    return `<div class="item"><div class="head"><span>第 ${h.round} 轮</span><span>${new Date(h.ts).toLocaleTimeString()}</span></div><div>${tags||'<span style="color:var(--muted)">等待</span>'}</div></div>`;
+  }).join('');
+  $('timeline').innerHTML=html;
+  $('logs').textContent=(s.logs||[]).join('\n');
+}
+
+function connect(){
+  const es=new EventSource('/api/stream');
+  es.onmessage=e=>{try{render(JSON.parse(e.data))}catch(_){}};
+  es.onerror=()=>{es.close();setTimeout(connect,2000)};
+}
+
+$('btnGoal').onclick=async()=>{await post('/api/goal',{goal:$('goal').value});toast('目标已保存，运行中即时生效')};
+$('btnConfig').onclick=async()=>{
+  const d={protocol:$('cfgProtocol').value,base_url:$('cfgBase').value,model:$('cfgModel').value,
+    observe_ms:Number($('cfgInterval').value),max_rounds:Number($('cfgRounds').value)};
+  if($('cfgKey').value) d.api_key=$('cfgKey').value;
+  await post('/api/config',d);
+  $('cfgKey').value='';
+  $('keyHint').textContent='· 已配置密钥';
+  toast('配置已保存');
+};
+$('btnStart').onclick=async()=>{const r=await post('/api/start');toast(r.message)};
+$('btnStop').onclick=async()=>{const r=await post('/api/stop');toast(r.message)};
+$('btnSearch').onclick=async()=>{
+  const q=$('searchQ').value.trim();if(!q)return;
+  $('searchOut').textContent='查询中...';
+  const r=await post('/api/search',{query:q});
+  $('searchOut').innerHTML=(r.results||[]).slice(0,3).map(x=>`<div style="margin:5px 0"><b>${esc(x.title||x.error)}</b><br>${esc(x.snippet||'')}</div>`).join('');
+};
+connect();
+</script>
+</body>
+</html>
