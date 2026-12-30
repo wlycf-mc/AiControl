@@ -33,7 +33,7 @@ Minecraft 客户端窗口（角色、世界、主菜单、服务器列表、背�
 
 | 维度 | 结论 |
 | --- | --- |
-| 版本与加载器 | Minecraft Java 1.21.11 + Fabric；主攻该版本，预留向下兼容 |
+| 版本与加载器 | Minecraft Java 版 + Fabric（跟随标签适配多个游戏版本） |
 | 工程基线 | Mojang Mappings + Parchment + Fabric API，Loom 1.14+，官方事件优先、Mixin 兜底 |
 | 部署形态 | 纯客户端模组，连别人服务器照常用；不给服务器装任何东西 |
 | 通道 | 同机 127.0.0.1，HTTP + WebSocket，双向配对，会话级随机令牌，一次连接 = 一个会话 |
@@ -74,10 +74,10 @@ E:/mod/AiControl/
 
 ## 构建与运行
 
-- **构建 JDK**：25+（Fabric Loom 1.20.2 要求）；**运行 JDK**：21（Minecraft 1.21.11）
-- 基线：Loader 0.20.1 / Loom 1.20.2 / Fabric API 0.141.7+1.21.11 / Mojang Mappings / Java 21 target
-- 构建：`gradle build` → 产物 `build/libs/aicontrol-0.1.0.jar`
-- 安装：将 jar 放入 Fabric 1.21.11 客户端的 `mods/` 目录；客户端启动即自动待命并监听 `127.0.0.1:25591`
+- **构建 JDK**：25+（Fabric Loom 1.20.2 要求）；**运行 JDK**：21
+- 构建基线（随标签更新）：Mojang Mappings / Java 21 target / Fabric Loader + Fabric API
+- 构建：`gradle build` → 产物 `build/libs/aicontrol-<版本>.jar`
+- 安装：将 jar 放入对应版本的 Fabric 客户端 `mods/` 目录；客户端启动即自动待命并监听 `127.0.0.1:25591`
 - 外部程序先 `POST /pair` 取会话级令牌，再 `GET /stream?token=` 升级 WebSocket 后即可控制
 
 ## 自主大模型 Agent（推荐用法）
@@ -97,7 +97,7 @@ E:/mod/AiControl/
 
 ## 发布与上传
 
-见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 与 [docs/发布清单.md](docs/发布清单.md)。`gradle build` 产出的 `build/libs/aicontrol-0.1.0.jar` 供手动上传到 GitHub Release；构建产物与个人密钥均不进入仓库。
+见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 与 [docs/发布清单.md](docs/发布清单.md)。`gradle build` 产出的 `build/libs/aicontrol-<版本>.jar` 供手动上传到与标签对应的 GitHub Release；**版本号只体现在 Git 标签与对应资产上**，介绍文案不写死版本，构建产物与个人密钥均不进入仓库。
 
 ## GitHub 与开源
 
@@ -108,4 +108,4 @@ E:/mod/AiControl/
 
 ## 当前状态
 
-Phase 0–1 完成并通过构建与 11 项协议冒烟测试；已实现模组侧的输入注入、动作执行、全量快照、GUI 操作与本地桥第一版。下一步在游戏内实测 1.21.11 运行时行为，再按验收清单逐项校准。
+Phase 0–1 完成并通过构建与 11 项协议冒烟测试；已实现模组侧的输入注入、动作执行、全量快照、GUI 操作与本地桥第一版。下一步在游戏内实测运行时行为，再按验收清单逐项校准。
