@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
-ROOT = Path("E:/mod/AiControl")
+ROOT = Path(__file__).resolve().parent.parent
 S = 512  # supersampling canvas
 
 def lerp(a, b, t):

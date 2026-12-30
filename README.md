@@ -2,13 +2,23 @@
 
 <img src="assets/icon.png" alt="AiControl" width="96" align="right">
 
-让外部 AI 程序像真人一样直接、连贯地游玩《我的世界》Java 版客户端的角色与整个游戏窗口。
+让外部大模型像真人一样直接、连贯地游玩《我的世界》Java 版客户端的角色与整个游戏窗口。
 
 ## 一句话定位
 
-纯客户端 Fabric 模组，装在自己的游戏里，单人世界与直接连进别人服务器的多人模式都能用；AI 既知道当前在玩哪台服务器，也能读取并操作游戏窗口内的所有界面元素。第一阶段不针对第三方模组写专门适配，但预留统一扩展注册表。
+纯客户端 Fabric 模组，装在自己的游戏里，单人世界与直接连进别人服务器的多人模式都能用；AI 既知道当前在玩哪台服务器，也能读取并操作游戏窗口内的所有界面元素。
 
-## 核心架构
+## 它能做什么
+
+- **像人一样连贯操作**：原版输入注入 + 每 tick 补帧，一次决策就能走、转、跳、挖，不需要逐帧调用 API
+- **看得见整个窗口**：全量结构化状态回传（周围方块、玩家状态、背包、服务器信息、聊天栏、GUI 控件树与逻辑坐标），纯数据、不做截图
+- **点得准每个控件**：按 GUI 逻辑坐标合成点击；分层文本输入（点击聚焦 → 整段写入 → 聊天直发 → 冷门控件回退逐字）
+- **读懂报错并自愈**：识别游戏内中英文指令报错，关联上一条指令定位错因，连续报错自动熔断防刷屏
+- **不靠管理员指令作弊**：代码层禁用 `/tp`、`/gamemode`、`/give` 等捷径，逼它自己动手发育
+- **知识库 + 联网补盲**：结构化知识文档全量注入模型，未覆盖的细节自动查询 Minecraft Wiki
+- **随时能夺回控制权**：外部控制台一键急停；连接断开即松手，不会偷偷继续操作
+
+## 工作原理
 
 ```
 云端大模型（自主规划，外部程序内）
@@ -24,20 +34,17 @@ AiControl 客户端模组
         │
         ▼
 Minecraft 客户端窗口（角色、世界、主菜单、服务器列表、背包、聊天框、弹窗…）
-        │  多人模式直连目标服务器
-        ▼
-别人开的服务器（原生校验；客户端侧预先自动修正动作到合法范围）
 ```
 
 ## 关键规格速览
 
 | 维度 | 结论 |
 | --- | --- |
-| 版本与加载器 | Minecraft Java 版 + Fabric（跟随标签适配多个游戏版本） |
-| 工程基线 | Mojang Mappings + Parchment + Fabric API，Loom 1.14+，官方事件优先、Mixin 兜底 |
+| 平台 | Minecraft Java 版 + Fabric 客户端模组（多版本适配） |
+| 工程基线 | Mojang Mappings + Parchment + Fabric API，官方事件优先、Mixin 兜底 |
 | 部署形态 | 纯客户端模组，连别人服务器照常用；不给服务器装任何东西 |
 | 通道 | 同机 127.0.0.1，HTTP + WebSocket，双向配对，会话级随机令牌，一次连接 = 一个会话 |
-| 重连 | 不自动重连；断开即停，需手动点「重新连接」 |
+| 重连 | 不自动重连；断开即停，需手动重新连接 |
 | 待命起点 | 客户端一启动即待命（含主菜单与服务器列表） |
 | 频率 | 输入与状态两路尽力拉满，旧帧可丢；性能不设硬限 |
 | 感知 | 纯结构化全量数据、不做截图；含周围方块状态与坐标、玩家全量状态、全量控件树与 GUI 逻辑坐标、服务器信息、聊天栏全量消息 |
@@ -48,69 +55,50 @@ Minecraft 客户端窗口（角色、世界、主菜单、服务器列表、背�
 | 急停 | 仅外部程序紧急接管按钮；游戏内无 HUD、无急停键、无兜底 |
 | 禁区 | 不许关闭客户端（退出游戏 / 退出账号 / 关闭客户端）；禁账号与支付界面 |
 | 实例 | 只准单实例运行 |
-| 日志与调试 | 动作审计日志（外部可配开关与路径）+ 状态流短时缓冲 + 实时调试面板（均在外部）；不做会话回放 |
+| 调试 | 动作审计日志 + 状态流短时缓冲 + 实时调试面板（均在外部） |
 
-### 仓库里有什么
+## 安装
 
-本仓库只公开**模组本体源码**、**构建脚本**、**外部控制程序**与**我的世界知识库**，以及本文件。
-内部设计决策、开发流程、协议细节与工作日志属于私有开发内容，不在公开仓库中；协议细节请直接看 `tools/` 与 `src/main/java/com/wlycf/aicontrol/protocol/` 的实现。
+1. 准备 Minecraft Java 版的 **Fabric** 客户端，并安装对应的 **Fabric API**（游戏运行需要 **JDK 21**）
+2. 从 Releases 页面下载与你的 Minecraft 版本对应的 AiControl jar，放进客户端 `mods/` 目录
+3. 启动游戏，模组自动在 `127.0.0.1:25591` 待命
+4. 解压外部程序包，启动 `python tools/agent_webui.py`
+5. 浏览器打开 `http://127.0.0.1:8765`，填写你自己的大模型 API、写入目标，点「启动自主 Agent」
 
-## 目录结构
+游戏内出现连不上的提示，先确认外部程序已经启动并且配好了 API。
 
+## 外部控制程序
+
+`tools/agent_webui.py` 是带界面的控制台，零第三方依赖（Python 3.10+ 标准库），**不需要终端**：
+
+- 填写大模型 API（OpenAI 兼容接口，如 OpenAI / DeepSeek / Qwen / Kimi / Agnes / OpenRouter / 硅基流动 / Ollama；也支持 Claude Messages API）
+- 编辑本轮目标，随时改、写完即生效
+- 一键启动 / 急停，随时收回控制权
+- 实时查看世界状态、决策流与报错
+
+`tools/autonomous_agent.py` 是自主闭环大脑：**观察 → 决策 → 执行 → 再观察**，不需要手动一步步下命令。
+
+```bash
+# 复制配置模板并填入你自己的 API Key
+cp agent/config.example.json agent/config.json
+# 把目标写进 agent/goal.txt（运行中改文件即时生效）
+python tools/autonomous_agent.py
 ```
-AiControl/
-├── README.md               项目主页（本文件）
-├── LICENSE                 MIT
-├── build.gradle / gradle.properties / settings.gradle / gradlew*
-├── gradle/wrapper/         Gradle wrapper
-├── src/main/java/com/wlycf/aicontrol/
-│   ├── AiControl.java       Fabric 客户端入口与事件注册
-│   ├── bridge/              本地 HTTP + WebSocket 桥（零额外依赖）
-│   ├── protocol/            协议常量与 JSON 辅助
-│   ├── runtime/             状态、输入注入、动作执行、全量快照、禁区
-│   └── util/                单实例锁
-├── src/main/resources/       fabric.mod.json 与模组图标 assets/aicontrol/icon.png
-├── tools/                    外部程序：自主 Agent、Web 控制台、图标脚本、协议测试
-├── web/index.html            现代化 Web 控制台前端
-├── knowledge/                我的世界知识库（指令语法、报错对照、发育路线等）
-├── agent/                    配置模板与目标模板（config.json 含密钥，已忽略）
-└── assets/icon.png           项目图标
-```
 
-## 构建与运行
+也支持 `mock` 协议先跑通闭环（不调用真实 API）。
 
-- **构建 JDK**：25+（Fabric Loom 1.20.2 要求）；**运行 JDK**：21
-- 构建基线（随标签更新）：Mojang Mappings / Java 21 target / Fabric Loader + Fabric API
-- 构建：`gradle build` → 产物 `build/libs/aicontrol-<版本>.jar`
-- 安装：将 jar 放入对应版本的 Fabric 客户端 `mods/` 目录；客户端启动即自动待命并监听 `127.0.0.1:25591`
-- 外部程序先 `POST /pair` 取会话级令牌，再 `GET /stream?token=` 升级 WebSocket 后即可控制
+**分层摘要**：高频全量快照留在本地环形缓冲，每轮只把紧凑摘要（玩家状态、服务器信息、周围关键方块、控件树与坐标、最近事件与回执）发给大模型；模型输出的 `frame + duration_ms` 在本地展开成连续帧，因此一次决策就能连贯走、转、跳跃，而不需要每帧调 API。
 
-## 自主大模型 Agent（推荐用法）
+## 知识库
 
-`tools/autonomous_agent.py` 是自主闭环大脑，零第三方依赖（Python 3.10+ 标准库）：**观察 → 决策 → 执行 → 再观察**，不用手动一步步下命令。
+`knowledge/` 存放结构化知识文档，会被全量注入模型上下文，覆盖指令语法与报错对照、生存发育路线、游戏模式与世界机制、方块与物品 ID 等。遇到未覆盖的细节，Agent 会自动查询 Minecraft Wiki 补盲。
 
-1. 复制 `agent/config.example.json` 为 `agent/config.json`，填你自己的大模型 API：
-   - `protocol`: `openai_compat`（OpenAI / DeepSeek / Qwen / Kimi / Agnes / OpenRouter / Ollama / 硅基流动等）或 `anthropic`（Claude Messages API），也可先填 `mock` 跑通闭环
-   - **已按 Agnes AI 中国站预填**：`base_url=https://api.agnes-ai.cn/v1`，`model=agnes-3.0-flash`；只需填 `api_key`（`sk-` 开头）或设环境变量 `AGNES_API_KEY` / `AICONTROL_API_KEY`，密钥不落盘
-   - `observe_ms`：每轮决策间隔；`max_rounds`：0 表示无限自主运行
-2. 把高层目标写进 `agent/goal.txt`，运行中改文件即时生效；不写则用 `config.json` 里的默认目标
-3. 运行：`python tools/autonomous_agent.py`
-4. 急停：在项目 `build/` 目录下创建 `stop.flag`，或按 Ctrl+C，会发 `emergency_stop` 立即释放会话
-5. 决策记录写在 `agent/history.jsonl`（不含密钥）；手动调试仍可用 `tools/ControlConsole.java` + `build/commands.txt`
+## 从源码构建
 
-**分层摘要**：20 Hz 全量快照留在本地环形缓冲，每轮只把紧凑摘要（玩家状态、服务器信息、周围关键方块、控件树与坐标、最近事件与回执）发给大模型；模型输出的 `frame + duration_ms` 在本地展开成 50 ms 连续帧，因此一次决策就能连贯走、转、跳跃，而不需要每帧调 API。
+- 构建需要 **JDK 25+**（Fabric Loom 要求），游戏运行仍用 **JDK 21**
+- 基线：Mojang Mappings / Java 21 target / Fabric Loader + Fabric API
+- `gradle build` 产出模组 jar，位于 `build/libs/`
 
-## 发布与上传
+## 许可证
 
-`gradle build` 产出的 `build/libs/aicontrol-<模组版本>.jar` 供手动上传到与 Minecraft 版本同名标签（如 `1.21.11`）的 GitHub Release；外部程序包 `AiControl-external-tools.zip` 同标签上传。**介绍文案不写死具体版本**，模组版本只体现在资产文件名与该标签的 Release 说明中，构建产物与个人密钥均不进入仓库。
-
-## GitHub 与开源
-
-- 仓库：`https://github.com/wlycf-mc/AiControl`（MIT）
-- 版本策略：**Git 标签按 Minecraft 版本命名**（如 `1.21.11`）；模组自身的版本号写在该标签对应的 Release 说明与资产文件名中；介绍文案不写死版本
-- 仓库内容：模组源码 + 构建脚本 + 外部程序 + 知识库 + README；私有开发文档、构建产物与个人密钥均不入库
-- 发布资产由维护者手动上传到 GitHub Release
-
-## 当前状态
-
-模组侧已实现输入注入、动作执行、全量快照、GUI 控件树操作与本地 HTTP + WebSocket 桥，并通过构建与 11 项协议冒烟测试；外部程序侧已具备自主大模型闭环（读报错、自愈、知识库、联网检索）与现代化 Web 控制台。
+MIT

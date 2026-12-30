@@ -6,9 +6,9 @@ Plug in your own LLM API, give it a goal (or leave it empty), and it will observ
 the live structured snapshot, plan actions, and drive the Minecraft client by itself.
 
 Zero third-party dependencies (Python 3.10+ stdlib only).
-Config: E:/mod/AiControl/agent/config.json  (copy from config.example.json)
-Goal:   E:/mod/AiControl/agent/goal.txt      (editable while running)
-Stop:   create E:/mod/AiControl/build/stop.flag, or press Ctrl+C
+Config: agent/config.json  (copy from agent/config.example.json)
+Goal:   agent/goal.txt      (editable while running)
+Stop:   create build/stop.flag, or press Ctrl+C
 """
 
 import base64
@@ -29,7 +29,7 @@ try:
 except Exception:
     pass
 
-ROOT = Path("E:/mod/AiControl")
+ROOT = Path(__file__).resolve().parent.parent
 AGENT_DIR = ROOT / "agent"
 CONFIG_PATH = AGENT_DIR / "config.json"
 GOAL_PATH = AGENT_DIR / "goal.txt"
@@ -512,6 +512,7 @@ def load_goal(cfg):
 
 def main():
     AGENT_DIR.mkdir(exist_ok=True)
+    STOP_FLAG.parent.mkdir(parents=True, exist_ok=True)
     if not CONFIG_PATH.exists():
         log(f"missing config: {CONFIG_PATH} (copy from config.example.json)")
         return

@@ -31,8 +31,9 @@ import java.util.List;
  */
 public final class ControlConsole {
     private static final int PORT = AiProtocol.DEFAULT_PORT;
-    private static final Path CMD_FILE = Path.of("E:/mod/AiControl/build/commands.txt");
-    private static final Path SNAP_FILE = Path.of("E:/mod/AiControl/build/last-snapshot.json");
+    private static final Path ROOT = Path.of(System.getProperty("user.dir", ".")).toAbsolutePath();
+    private static final Path CMD_FILE = ROOT.resolve("build").resolve("commands.txt");
+    private static final Path SNAP_FILE = ROOT.resolve("build").resolve("last-snapshot.json");
     private static final SecureRandom RNG = new SecureRandom();
 
     private static OutputStream wsOut;

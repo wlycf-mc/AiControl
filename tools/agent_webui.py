@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """AiControl modern external control panel (local HTTP + SSE, no terminal needed).
 
-Run: python E:/mod/AiControl/tools/agent_webui.py
+Run: python tools/agent_webui.py
 Open: http://127.0.0.1:8765
 """
 
@@ -21,7 +21,7 @@ try:
 except Exception:
     pass
 
-ROOT = Path("E:/mod/AiControl")
+ROOT = Path(__file__).resolve().parent.parent
 AGENT_DIR = ROOT / "agent"
 WEB_DIR = ROOT / "web"
 CONFIG_PATH = AGENT_DIR / "config.json"
