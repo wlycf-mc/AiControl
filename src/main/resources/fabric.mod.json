@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "aicontrol",
+  "version": "${version}",
+  "name": "AiControl",
+  "description": "External AI control bridge for the Minecraft client window and character.",
+  "authors": [
+    "WLYCF-MC"
+  ],
+  "contact": {
+    "homepage": "https://github.com/WLYCF-MC/AiControl",
+    "sources": "https://github.com/WLYCF-MC/AiControl"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.wlycf.aicontrol.AiControlMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

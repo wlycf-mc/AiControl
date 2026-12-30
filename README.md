@@ -48,19 +48,35 @@ Minecraft 客户端窗口（角色、世界、主菜单、服务器列表、背�
 | 实例 | 只准单实例运行 |
 | 日志与调试 | 动作审计日志（外部可配开关与路径）+ 状态流短时缓冲 + 实时调试面板（均在外部）；不做会话回放 |
 
-完整决策见 [design/设计规格.md](design/设计规格.md)，开发与验收路线见 [docs/开发流程.md](docs/开发流程.md)，每日进展见 [logs/](logs/)。
+完整决策见 [design/设计规格.md](design/设计规格.md)，开发与验收路线见 [docs/开发流程.md](docs/开发流程.md)，外部对接见 [docs/协议说明.md](docs/协议说明.md)，每日进展见 [logs/](logs/)。
 
 ## 目录结构
 
 ```
 E:/mod/AiControl/
-├── README.md              项目主页
-├── design/设计规格.md      62 问完整设计决策与协议规格
-├── docs/开发流程.md        阶段划分、里程碑与每日记录约定
-├── logs/YYYY-MM-DD.md     每日工作日志（做了什么、遇到什么问题、下一步）
-├── mod/                   （待建）Fabric 客户端模组源码
-└── brain/                 （待建）外部控制程序侧接口约定与适配
+├── README.md               项目主页
+├── build.gradle / gradle.properties / settings.gradle / gradlew*
+├── src/main/java/com/wlycf/aicontrol/
+│   ├── AiControl.java       Fabric 客户端入口与事件注册
+│   ├── bridge/              本地 HTTP + WebSocket 桥（零额外依赖）
+│   ├── protocol/            协议常量与 JSON 辅助
+│   ├── runtime/             状态、输入注入、动作执行、全量快照、禁区
+│   └── util/                单实例锁
+├── src/main/resources/fabric.mod.json
+├── design/设计规格.md       62 问完整设计决策与协议规格
+├── docs/开发流程.md         阶段划分、里程碑与每日记录约定
+├── docs/协议说明.md         外部控制程序对接文档（aicontrol/1）
+├── tools/BridgeHarness.java 本地桥协议冒烟测试
+└── logs/YYYY-MM-DD.md      每日工作日志（做了什么、遇到什么问题、下一步）
 ```
+
+## 构建与运行
+
+- **构建 JDK**：25+（Fabric Loom 1.20.2 要求）；**运行 JDK**：21（Minecraft 1.21.11）
+- 基线：Loader 0.20.1 / Loom 1.20.2 / Fabric API 0.141.7+1.21.11 / Mojang Mappings / Java 21 target
+- 构建：`gradle build` → 产物 `build/libs/aicontrol-0.1.0.jar`
+- 安装：将 jar 放入 Fabric 1.21.11 客户端的 `mods/` 目录；客户端启动即自动待命并监听 `127.0.0.1:25591`
+- 外部程序先 `POST /pair` 取会话级令牌，再 `GET /stream?token=` 升级 WebSocket 后即可控制
 
 ## GitHub 与开源
 
@@ -71,4 +87,4 @@ E:/mod/AiControl/
 
 ## 当前状态
 
-设计阶段已完成，尚未编写业务代码；已初始化本地 git 仓库（`main` 分支）并关联 `origin`，尚未推送。下一步按开发流程进入 Phase 0 工程骨架搭建。
+Phase 0–1 完成并通过构建与 11 项协议冒烟测试；已实现模组侧的输入注入、动作执行、全量快照、GUI 操作与本地桥第一版。下一步在游戏内实测 1.21.11 运行时行为，再按验收清单逐项校准。
