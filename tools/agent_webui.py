@@ -157,6 +157,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
             return self._send(200, html, "text/html; charset=utf-8")
+        if path == "/icon.png":
+            return self._send(200, (ROOT / "assets" / "icon.png").read_bytes(), "image/png")
         if path == "/api/state":
             return self._send(200, json.dumps(collect_state(), ensure_ascii=False))
         if path == "/api/stream":

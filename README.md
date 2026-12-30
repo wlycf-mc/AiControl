@@ -1,6 +1,8 @@
 # AiControl
 
-让外部 AI 程序直接、连贯地操控《我的世界》Java 版客户端的角色与整个游戏窗口。
+<img src="assets/icon.png" alt="AiControl" width="96" align="right">
+
+让外部 AI 程序像真人一样直接、连贯地游玩《我的世界》Java 版客户端的角色与整个游戏窗口。
 
 ## 一句话定位
 
@@ -92,6 +94,10 @@ E:/mod/AiControl/
 5. 决策记录写在 `agent/history.jsonl`（不含密钥）；手动调试仍可用 `tools/ControlConsole.java` + `build/commands.txt`
 
 **分层摘要**：20 Hz 全量快照留在本地环形缓冲，每轮只把紧凑摘要（玩家状态、服务器信息、周围关键方块、控件树与坐标、最近事件与回执）发给大模型；模型输出的 `frame + duration_ms` 在本地展开成 50 ms 连续帧，因此一次决策就能连贯走、转、跳跃，而不需要每帧调 API。
+
+## 发布与上传
+
+见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 与 [docs/发布清单.md](docs/发布清单.md)。`gradle build` 产出的 `build/libs/aicontrol-0.1.0.jar` 供手动上传到 GitHub Release；构建产物与个人密钥均不进入仓库。
 
 ## GitHub 与开源
 
