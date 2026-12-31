@@ -3,7 +3,8 @@ plugins {
 }
 
 base {
-    archivesName = 'aicontrol'
+    // Artifact naming: <mod>-<game version>-<loader>-<mod version>.jar
+    archivesName = "aicontrol-${project.minecraft_version}-fabric"
 }
 
 dependencies {

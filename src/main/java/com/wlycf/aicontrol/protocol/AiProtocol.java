@@ -5,7 +5,7 @@ import com.google.gson.JsonObject;
 /** Shared protocol constants and JSON builders for AiControl's local bridge. */
 public final class AiProtocol {
     public static final String MOD_ID = "aicontrol";
-    public static final String MOD_VERSION = "0.2.0";
+    public static final String MOD_VERSION = "0.3.0";
     public static final String MC_VERSION = "1.21.11";
     public static final int DEFAULT_PORT = 25591;
     public static final String SCHEMA = "aicontrol/1";
