@@ -5,10 +5,13 @@ import com.google.gson.JsonObject;
 /** Shared protocol constants and JSON builders for AiControl's local bridge. */
 public final class AiProtocol {
     public static final String MOD_ID = "aicontrol";
-    public static final String MOD_VERSION = "0.1.0";
+    public static final String MOD_VERSION = "0.2.0";
     public static final String MC_VERSION = "1.21.11";
     public static final int DEFAULT_PORT = 25591;
     public static final String SCHEMA = "aicontrol/1";
+
+    /** Two-way pairing: external request waits for in-game confirmation this long. */
+    public static final long PAIR_TTL_MS = 60_000;
 
     // Four priority tiers: emergency > chat/command > goal intent > per-frame input
     public static final int PRIORITY_EMERGENCY = 1;

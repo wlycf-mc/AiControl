@@ -1,13 +1,17 @@
 package com.wlycf.aicontrol;
 
 import com.google.gson.JsonObject;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.wlycf.aicontrol.bridge.LocalBridge;
 import com.wlycf.aicontrol.protocol.AiProtocol;
 import com.wlycf.aicontrol.runtime.ControlState;
 import com.wlycf.aicontrol.runtime.InputController;
+import com.wlycf.aicontrol.runtime.ModConfig;
 import com.wlycf.aicontrol.runtime.StateCollector;
 import com.wlycf.aicontrol.util.SingleInstanceLock;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -36,9 +40,11 @@ public final class AiControl implements ClientModInitializer {
             return;
         }
 
+        ModConfig config = ModConfig.fromPath(
+                net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("aicontrol.json"));
         ControlState state = new ControlState();
         ConcurrentLinkedQueue<JsonObject> pendingActions = new ConcurrentLinkedQueue<>();
-        LocalBridge bridge = new LocalBridge(lock.socket(), state,
+        LocalBridge bridge = new LocalBridge(lock.socket(), state, config,
                 () -> StateCollector.snapshot(state),
                 action -> {
                     if (pendingActions.size() < 512) {
@@ -50,9 +56,15 @@ public final class AiControl implements ClientModInitializer {
                 });
         bridge.start();
         LOG_INFO.accept("Local bridge ready on http://127.0.0.1:" + bridge.port()
-                + " (session token required)");
+                + " (two-way pairing " + (config.autoPair() ? "disabled: auto_pair=true" : "enabled") + ")");
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            state.tickPairExpiry();
+            String notice = state.peekPairNotice();
+            if (notice != null && client.player != null) {
+                client.player.displayClientMessage(Component.literal(notice), false);
+                state.ackPairNotice();
+            }
             int processed = 0;
             JsonObject action;
             while (processed++ < MAX_ACTIONS_PER_TICK && (action = pendingActions.poll()) != null) {
@@ -73,6 +85,8 @@ public final class AiControl implements ClientModInitializer {
             }
         });
 
+        registerPairCommand(state);
+
         ClientReceiveMessageEvents.CHAT.register((component, message, profile, bound, instant) ->
                 pushChat(state, "chat", component));
         ClientReceiveMessageEvents.GAME.register((component, overlay) ->
@@ -81,6 +95,52 @@ public final class AiControl implements ClientModInitializer {
                 pushEvent(state, "server_join", client.getCurrentServer()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
                 pushEvent(state, "server_disconnect", null));
+    }
+
+    /** /aicontrol accept <code> | deny | status — two-way pairing confirmation. */
+    private void registerPairCommand(ControlState state) {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
+                ClientCommandManager.literal("aicontrol")
+                        .then(ClientCommandManager.literal("accept")
+                                .then(ClientCommandManager.argument("code", StringArgumentType.word())
+                                        .executes(ctx -> {
+                                            String code = StringArgumentType.getString(ctx, "code");
+                                            if (state.acceptPair(code)) {
+                                                ctx.getSource().sendFeedback(Component.literal(
+                                                        "[AiControl] 配对确认成功，等待外部程序连接。"));
+                                            } else {
+                                                ControlState.PairRequest req = state.pendingPair();
+                                                ctx.getSource().sendError(Component.literal(
+                                                        req == null ? "[AiControl] 当前没有待确认的配对请求。"
+                                                                : req.expired ? "[AiControl] 配对请求已失效，请让外部程序重新配对。"
+                                                                : "[AiControl] 配对码不正确，请核对游戏内提示。"));
+                                            }
+                                            return 1;
+                                        })))
+                        .then(ClientCommandManager.literal("deny").executes(ctx -> {
+                            ctx.getSource().sendFeedback(Component.literal(state.denyPair()
+                                    ? "[AiControl] 配对请求已拒绝。"
+                                    : "[AiControl] 当前没有待确认的配对请求。"));
+                            return 1;
+                        }))
+                        .then(ClientCommandManager.literal("status").executes(ctx -> {
+                            ControlState.PairRequest req = state.pendingPair();
+                            if (req == null) {
+                                ctx.getSource().sendFeedback(Component.literal(
+                                        "[AiControl] 无待确认配对。会话状态：" + (state.isActive() ? "活动中" : "空闲")));
+                            } else if (req.accepted && !req.expired) {
+                                ctx.getSource().sendFeedback(Component.literal(
+                                        "[AiControl] 配对已确认（来自 " + req.clientId + "），等待外部程序连接。"));
+                            } else if (req.expired) {
+                                ctx.getSource().sendFeedback(Component.literal("[AiControl] 配对请求已失效。"));
+                            } else {
+                                long left = Math.max(0, (req.deadline - System.currentTimeMillis()) / 1000);
+                                ctx.getSource().sendFeedback(Component.literal(
+                                        "[AiControl] 待确认配对：来自 " + req.clientId + "，配对码 "
+                                                + req.code + "，剩余 " + left + " 秒。"));
+                            }
+                            return 1;
+                        }))));
     }
 
     private static void emitReceiptIfNeeded(ControlState state, JsonObject result) {

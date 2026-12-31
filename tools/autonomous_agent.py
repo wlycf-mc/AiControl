@@ -120,6 +120,7 @@ class BridgeClient:
         self.snap_count = 0
 
     def connect(self):
+        import re
         pair_body = json.dumps({"client_id": "autonomous-agent", "nonce": str(now_ms())}).encode("utf-8")
         req = (f"POST /pair HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n"
                f"Content-Length: {len(pair_body)}\r\nConnection: close\r\n\r\n").encode("ascii")
@@ -132,7 +133,6 @@ class BridgeClient:
                     break
                 buf += chunk
             head, _, rest = buf.partition(b"\r\n\r\n")
-            import re
             m = re.search(rb"Content-Length:\s*(\d+)", head, re.I)
             need = int(m.group(1)) if m else 0
             while len(rest) < need:
@@ -145,7 +145,30 @@ class BridgeClient:
         if "token" not in pair:
             raise RuntimeError(f"pair failed: {body}")
         token = pair["token"]
-        log(f"paired, token={token}")
+
+        if pair.get("pairing"):
+            # Two-way pairing: wait for the in-game confirmation.
+            code = pair.get("pair_code", "")
+            hint = pair.get("confirm_command", f"/aicontrol accept {code}")
+            expires = int(pair.get("expires_in", 60))
+            log(f"TWO-WAY PAIRING: code={code}")
+            log(f">>> 在游戏聊天栏输入: {hint}  (有效期 {expires} 秒)")
+            deadline = time.time() + expires
+            confirmed = False
+            while time.time() < deadline and self.running:
+                status = self._pair_status(token)
+                st = (status or {}).get("status", "none")
+                if st == "accepted":
+                    confirmed = True
+                    break
+                if st in ("expired", "none"):
+                    raise RuntimeError(f"pairing {st}: please re-pair from the agent console")
+                time.sleep(0.5)
+            if not confirmed:
+                raise RuntimeError("pairing timed out: confirm with /aicontrol accept <code> in game")
+            log("pairing confirmed in game")
+        else:
+            log(f"paired, token={token}")
 
         self.ws = socket.create_connection(("127.0.0.1", self.port), timeout=10)
         self.ws.settimeout(0.5)
@@ -163,6 +186,32 @@ class BridgeClient:
         t = threading.Thread(target=self._reader, daemon=True, name="Agent-BridgeReader")
         t.start()
         return self
+
+    def _pair_status(self, token):
+        """Poll /pair/status during two-way pairing. Returns {} on any failure."""
+        try:
+            req = (f"GET /pair/status?token={token} HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n"
+                   f"Connection: close\r\n\r\n").encode("ascii")
+            with socket.create_connection(("127.0.0.1", self.port), timeout=3) as s:
+                s.sendall(req)
+                buf = b""
+                while b"\r\n\r\n" not in buf:
+                    chunk = s.recv(4096)
+                    if not chunk:
+                        break
+                    buf += chunk
+                head, _, rest = buf.partition(b"\r\n\r\n")
+                import re
+                m = re.search(rb"Content-Length:\s*(\d+)", head, re.I)
+                need = int(m.group(1)) if m else 0
+                while len(rest) < need:
+                    chunk = s.recv(4096)
+                    if not chunk:
+                        break
+                    rest += chunk
+                return json.loads(rest.decode("utf-8", errors="replace"))
+        except Exception:
+            return {}
 
     def _read_headers(self):
         buf = b""

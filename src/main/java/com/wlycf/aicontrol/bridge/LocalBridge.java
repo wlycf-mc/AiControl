@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wlycf.aicontrol.protocol.AiProtocol;
 import com.wlycf.aicontrol.runtime.ControlState;
+import com.wlycf.aicontrol.runtime.ModConfig;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -43,6 +44,7 @@ public final class LocalBridge implements Closeable {
 
     private final int port;
     private final ControlState state;
+    private final ModConfig config;
     private final Supplier<JsonObject> stateSupplier;
     private final Function<JsonObject, JsonObject> actionHandler;
     private final Map<String, String> headers = new ConcurrentHashMap<>();
@@ -52,12 +54,13 @@ public final class LocalBridge implements Closeable {
     private volatile Thread acceptThread;
     private volatile boolean running = false;
 
-    public LocalBridge(ServerSocket boundSocket, ControlState state,
+    public LocalBridge(ServerSocket boundSocket, ControlState state, ModConfig config,
                        Supplier<JsonObject> stateSupplier,
                        Function<JsonObject, JsonObject> actionHandler) {
         this.serverSocket = boundSocket;
         this.port = boundSocket.getLocalPort();
         this.state = state;
+        this.config = config;
         this.stateSupplier = stateSupplier;
         this.actionHandler = actionHandler;
     }
@@ -131,15 +134,59 @@ public final class LocalBridge implements Closeable {
                 JsonObject payload = parseOrEmpty(req.body);
                 String clientId = AiProtocol.str(payload, "client_id", "external");
                 String clientNonce = AiProtocol.str(payload, "nonce", "");
+                String expectedSecret = config.pairSecret();
+                if (!expectedSecret.isBlank()
+                        && !MessageDigest.isEqual(
+                                expectedSecret.getBytes(StandardCharsets.UTF_8),
+                                AiProtocol.str(payload, "secret", "").getBytes(StandardCharsets.UTF_8))) {
+                    sendHttp(out, 403, "Forbidden",
+                            AiProtocol.fail("E_PAIR_SECRET", "pair secret mismatch").toString());
+                    return;
+                }
                 String tokenNew = state.newSessionToken();
+                ControlState.PairRequest pairReq =
+                        state.openPair(tokenNew, clientId, AiProtocol.PAIR_TTL_MS, config.autoPair());
                 String serverNonce = UUID.randomUUID().toString();
                 headers.put(tokenNew, clientId);
                 pendingToken = tokenNew;
                 JsonObject body = AiProtocol.ok();
                 body.addProperty("token", tokenNew);
+                body.addProperty("pairing", !pairReq.accepted);
+                if (!pairReq.accepted) {
+                    body.addProperty("pair_code", pairReq.code);
+                    body.addProperty("expires_in",
+                            Math.max(1, (pairReq.deadline - System.currentTimeMillis()) / 1000));
+                    body.addProperty("confirm_command", "/aicontrol accept " + pairReq.code);
+                }
                 body.addProperty("server_nonce", serverNonce);
                 body.addProperty("client_nonce", clientNonce);
                 body.addProperty("minecraft", AiProtocol.MC_VERSION);
+                sendHttp(out, 200, "OK", body.toString());
+                return;
+            }
+
+            if ("GET".equals(req.method) && "/pair/status".equals(path)) {
+                if (pendingToken == null || !pendingToken.equals(token)) {
+                    sendHttp(out, 401, "Unauthorized",
+                            AiProtocol.fail("E_AUTH", "pair first").toString());
+                    return;
+                }
+                ControlState.PairRequest pairReq = state.pendingPair();
+                String status = "none";
+                long expiresIn = 0;
+                if (pairReq != null && pairReq.token.equals(token)) {
+                    if (pairReq.accepted && !pairReq.expired) {
+                        status = "accepted";
+                    } else if (pairReq.expired || System.currentTimeMillis() > pairReq.deadline) {
+                        status = "expired";
+                    } else {
+                        status = "pending";
+                        expiresIn = Math.max(1, (pairReq.deadline - System.currentTimeMillis()) / 1000);
+                    }
+                }
+                JsonObject body = AiProtocol.ok();
+                body.addProperty("status", status);
+                body.addProperty("expires_in", expiresIn);
                 sendHttp(out, 200, "OK", body.toString());
                 return;
             }
@@ -176,10 +223,17 @@ public final class LocalBridge implements Closeable {
                     sendHttp(out, 401, "Unauthorized", AiProtocol.fail("E_AUTH", "valid paired session token required").toString());
                     return;
                 }
+                if (!state.isPairAccepted(expected)) {
+                    sendHttp(out, 401, "Unauthorized", AiProtocol.fail("E_PAIR_PENDING",
+                            "pairing awaiting in-game confirmation: /aicontrol accept <code>").toString());
+                    return;
+                }
                 sendWebSocketHandshake(out, key);
-                state.startSession(expected);
                 WsConnection conn = new WsConnection(s, expected);
                 connections.put(expected, conn);
+                // startSession pushes session_start *after* registration so the
+                // ticker's drain can never drop it before fanout.
+                state.startSession(expected);
                 try {
                     conn.run();
                 } finally {
